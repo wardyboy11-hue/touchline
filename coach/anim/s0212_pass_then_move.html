@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pass, then move · Wigan Junior Latics U15 Blues · Wed 2 Dec</title>
+<style>
+  :root { --navy:#06102B; --gold:#FFB81C; --blue:#1E5BC6; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--navy); color:#fff;
+    font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+  #wrap { max-width: min(1280px, calc((100vh - 24px) * 16 / 9)); min-width: 300px; margin:0 auto; padding:8px; }
+  canvas { display:block; width:100%; aspect-ratio:16/9; border-radius:10px; cursor:pointer;
+    box-shadow:0 4px 24px rgba(0,0,0,.5); }
+  #controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; margin:10px 0; }
+  button, select { font:inherit; font-size:16px; font-weight:600; border-radius:8px; border:2px solid var(--gold);
+    background:#0d1d4a; color:#fff; padding:9px 14px; cursor:pointer; min-height:44px; }
+  button:hover, select:hover { background:#163070; }
+  #play { background:var(--gold); color:var(--navy); min-width:110px; }
+  #tip { text-align:center; font-size:14px; opacity:.75; margin:4px 0 12px; }
+  #notes { background:#0b1838; border:1px solid #23408a; border-radius:10px; padding:14px 18px; line-height:1.45; }
+  #notes h2 { margin:0 0 4px; color:var(--gold); font-size:20px; }
+  #notes .meta { opacity:.8; margin-bottom:10px; font-size:15px; }
+  #notes h3 { margin:12px 0 4px; font-size:16px; color:#9fc2ff; text-transform:uppercase; letter-spacing:.04em; }
+  #notes ul { margin:0; padding-left:20px; }
+  #notes li { margin:2px 0; }
+  #notes p { margin:0; }
+  footer { text-align:center; font-size:13px; opacity:.6; margin:14px 0 24px; }
+  @media (max-width:600px){ button, select { font-size:14px; padding:8px 10px; } }
+  /* r120: bigger view. body.fs = Full screen (real or CSS), body.land = phone turned sideways */
+  #rail { display:none; }
+  #rail button, #rail a { width:56px; min-height:44px; padding:0; font-size:18px; display:flex; align-items:center; justify-content:center;
+    border-radius:8px; border:2px solid var(--gold); background:#0d1d4a; color:#fff; text-decoration:none; font-weight:700; }
+  #rail #rplay { background:var(--gold); color:var(--navy); }
+  body.fs, body.land { overflow:hidden; }
+  body.fs #back, body.land #back, body.fs #controls, body.land #controls, body.fs #tip, body.land #tip,
+  body.fs #notes, body.land #notes, body.fs footer, body.land footer { display:none; }
+  body.fs #wrap, body.land #wrap { position:fixed; inset:0; z-index:50; max-width:none; min-width:0; margin:0; padding:0;
+    width:100vw; height:100vh; width:100dvw; height:100dvh; background:var(--navy);
+    display:flex; align-items:center; justify-content:center; gap:6px; }
+  body.fs canvas, body.land canvas { width:min(calc(100vw - 72px), calc(100vh * 16 / 9)); width:min(calc(100dvw - 72px), calc(100dvh * 16 / 9));
+    height:auto; border-radius:0; box-shadow:none; }
+  body.fs #rail, body.land #rail { display:flex; flex-direction:column; gap:4px; }
+  body #rail #fsx { display:none; }
+  body.fs #rail #fsx { display:flex; }
+  @media (orientation:portrait){
+    body.fs #wrap { flex-direction:column; }
+    body.fs canvas { width:min(100vw, calc((100vh - 60px) * 16 / 9)); width:min(100dvw, calc((100dvh - 60px) * 16 / 9)); }
+    body.fs #rail { flex-direction:row; }
+  }
+  #snd { font-size:13px; opacity:.75; text-align:center; min-height:1em; margin:0 0 6px; }
+</style>
+</head>
+<body>
+<a id="back" href="../../" style="display:inline-block;margin:8px 0 0 8px;color:#FFB81C;font-weight:700;text-decoration:none;font-size:16px;padding:8px 4px;min-height:44px">&#8249; Back to the app</a>
+<script>(function(){var m=/[?&]back=([^&]+)/.exec(location.search);if(m){try{var u=decodeURIComponent(m[1]);if(/^\/[^\/]/.test(u))document.getElementById('back').href=u;}catch(e){}}})();</script>
+
+<div id="wrap">
+  <canvas id="c" width="2560" height="1440" aria-label="Animated coaching diagram"></canvas>
+  <div id="controls">
+    <button id="prev" title="Previous step (left arrow)">&#9664; Previous</button>
+    <button id="play" title="Play or pause (space)">&#9654; Play</button>
+    <button id="next" title="Next step (right arrow)">Next &#9654;</button>
+    <button id="restart" title="Restart (R)">&#8634; Restart</button>
+    <select id="jump" aria-label="Jump to part"></select>
+    <button id="mute" aria-pressed="false" title="Sound on or off (M)">&#128266; Sound on</button>
+    <button id="fs" title="Full screen (F)">&#x26F6; Full screen</button>
+  </div>
+  <div id="rail" aria-label="Controls">
+    <a id="rback" href="../../" aria-label="Back to the app">&#8249;</a>
+    <button id="fsx" aria-label="Exit full screen">&#10005;</button>
+    <button id="rprev" aria-label="Previous step">&#9664;</button>
+    <button id="rplay" aria-label="Play or pause">&#9654;</button>
+    <button id="rnext" aria-label="Next step">&#9654;&#9654;</button>
+    <button id="rmute" aria-label="Sound on or off">&#128266;</button>
+  </div>
+  <audio id="vo" preload="none"></audio>
+  <div id="snd" aria-live="polite"></div>
+  <div id="tip">Tap Play to hear the coach. Tap the pitch to play or pause. On a phone, turn it sideways or tap Full screen for the biggest view.</div>
+  <div id="notes"></div>
+  <footer>Adapted for Wigan Junior Latics U15 Blues by Tim and Deano from a clip shared by @Bigstan_utd1 on X, first posted by @MrManUnited55. The practices, timings and goalkeeping are ours.</footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- Styles ---------- */
+const TEAM = {
+  B: { fill:'#1E5BC6', text:'#FFFFFF', name:'Blues (our team)' },
+  O: { fill:'#F26B21', text:'#FFFFFF', name:'Orange bibs' },
+  Y: { fill:'#FFD400', text:'#14213D', name:'Yellow bibs' },
+  K: { fill:'#2E7D32', text:'#FFFFFF', name:'Keeper (1)' }
+};
+const COL = { navy:'#06102B', grass:'#2e7d32', pass:'#ffeb3b', cone:'#FFB81C', gold:'#FFB81C' };
+const FONT = 'system-ui, "Segoe UI", Roboto, Arial, sans-serif';
+const R = 17;               // player radius (design px)
+const STEP_DUR = 5.5, INTRO_DUR = 7, OUTRO_DUR = 10;
+
+/* ---------- Session data ---------- */
+const P = (team, label, x, y) => ({ id: team + label, team, label, x, y });
+
+const PARTS = [
+{
+  minutes:'0 to 10 min', title:'Warm up: two 4v2 rondos, keeper starts and collects', short:'Warm up',
+  theme:'Pass, then move', format:'Two 4v2 rondos plus keeper',
+  area:'Two 12m x 12m boxes, 8m apart', kit:'8 cones, 4 orange bibs, plenty of balls',
+  start:'Keeper (1) has the balls in the gap and starts Box 1',
+  L:34, W:14,
+  zones:[{x0:1,x1:13,y0:1,y1:13,label:'Box 1'},{x0:21,x1:33,y0:1,y1:13,label:'Box 2'}],
+  cones:[[1,1],[13,1],[1,13],[13,13],[21,1],[33,1],[21,13],[33,13]], goals:[],
+  players:[P('K','1',17,7),
+           P('B','4',3,4),P('B','8',11,5),P('B','5',10,11),P('B','6',3,11),P('O','A',7,6),P('O','B',8,10),
+           P('B','7',23,4),P('B','11',31,5),P('B','3',32,11),P('B','2',23,11),P('O','C',26,6),P('O','D',27,10)],
+  ball:'K1',
+  steps:[
+    {c:'Keeper (1) rolls it into 4. Two touches. After you pass, show a new angle.', m:{B4:[4,5],K1:[16,7]}, p:['B4']},
+    {c:'4 plays to 8. The two oranges press together. Make the box big: width and depth.', m:{OA:[10,6],OB:[9,9],B8:[11,7],B6:[4,9]}, p:['B8']},
+    {c:'8 to 5, 5 to 6. Five passes done: a point. Then the keeper starts Box 2.', m:{B5:[9,10],B6:[4,10],K1:[18,7]}, p:['B5','B6']},
+    {c:'Box 2: 7 to 11 to 3. Same idea. Pass, then move.', m:{B7:[24,5],B11:[30,7],B3:[30,10],OC:[27,5],OD:[28,9],K1:[19,7]}, p:['B11','B3']},
+    {c:'If the ball pops out, keeper (1) claims it and restarts into either box.', m:{K1:[17,8],B2:[24,10]}}
+  ],
+  setup:'Two 12m boxes, 8m apart. 4 blues and 2 orange bibs in each. Keeper (1) in the gap with the balls.',
+  rules:'Two touches. After you pass, move to a new angle. Five passes: 1 point. Pressers swap every 60 seconds.',
+  restarts:'Pressers win it: swap with the player who lost it. Keeper restarts every ball that goes out.',
+  points:'Open your body before it arrives. Move after you pass, do not stand and watch. Make the box big. Keeper: a firm roll or a throw, then recover anything that pops out.',
+  harder:'One touch after five passes in a row. Or go 5v2 in each box if you have 14 outfield players.',
+  nums:'12 outfield is two 4v2. 14: two 5v2. 11: 5v2 in one box and 3v1 in the other, with the keeper as the plus one in the 3v1.',
+  gk:'Stands in the 8m gap with the balls. Starts every new ball with a roll or a firm throw. Claims anything that pops out and restarts quickly.'
+},
+{
+  minutes:'10 to 25 min', title:'Part 1: Four box rondo', short:'Part 1',
+  theme:'Occupy the squares, move after you pass', format:'8v4 in four squares, keeper is the spare man',
+  area:'20m x 20m split into four 10m squares', kit:'Cones, 4 orange bibs, balls with the keeper',
+  start:'Keeper plays the ball into a near square',
+  L:24, W:24,
+  zones:[{x0:2,x1:12,y0:2,y1:12,label:'Square A'},{x0:12,x1:22,y0:2,y1:12,label:'Square B'},{x0:2,x1:12,y0:12,y1:22,label:'Square C'},{x0:12,x1:22,y0:12,y1:22,label:'Square D'}],
+  cones:[[2,2],[12,2],[22,2],[2,12],[12,12],[22,12],[2,22],[12,22],[22,22]], goals:[],
+  players:[P('K','1',0.8,12),
+           P('B','4',5,5),P('B','8',9,8),
+           P('B','6',15,5),P('B','3',19,8),
+           P('B','5',5,17),P('B','10',9,19),
+           P('B','2',15,17),P('B','7',19,19),
+           P('O','A',10,10),P('O','B',14,10),P('O','C',10,14),P('O','D',14,14)],
+  ball:'K1',
+  steps:[
+    {c:'Keeper (1) plays it into 8 in Square A. No more than two blues in any square.', m:{B8:[8,7],OA:[8,11]}, p:['B8']},
+    {c:'8 plays to 4. After you pass, move: 8 steps into Square C to make a new angle.', m:{B8:[8,13],B4:[6,6],OB:[11,8]}, p:['B4']},
+    {c:'4 into 6 in Square B. Do not follow the ball into a square that already has two.', m:{B6:[16,6],OA:[12,8],B4:[7,7]}, p:['B6']},
+    {c:'Oranges squeeze A and B. 6 finds the keeper, the spare man on the edge.', m:{OA:[12,9],OB:[15,9],K1:[1.2,10],B6:[17,7]}, p:['K1']},
+    {c:'Keeper opens up and finds 2 in the free square. That is the point of the move.', m:{B2:[16,16],B7:[19,18],OC:[15,15],K1:[1.2,13]}, p:['B2']},
+    {c:'Six passes done: 1 point. Keep occupying all four squares. Oranges, can you win the next one?', m:{B10:[8,18],B5:[5,16],OD:[13,16]}}
+  ],
+  setup:'20m x 20m split into four 10m squares. 8 blues, 4 orange bibs. Keeper (1) stands on the edge with the balls as the spare man.',
+  rules:'Two touches. No more than two blues in any one square. After you pass, you can move into a new square. Six passes: 1 point. Rounds last 90 seconds, then four new pressers come in.',
+  restarts:'Oranges win it: three passes or a dribble out of the grid is a point for them, then the keeper restarts. Ball out: keeper restarts into a free square.',
+  points:'Occupy the squares, do not all run to the ball. Pass, then move to a new angle. Play the way you are facing, then look for the free square. Keeper: always an angle, first touch out of your feet, play into the free square.',
+  harder:'One touch in the square you receive in. Or only four passes allowed in the same square before you must play out of it.',
+  nums:'12 outfield is 8v4 plus the keeper. 14: 8v4 plus two bumpers, one on each side. 11: 7v4 plus the keeper.',
+  gk:'The spare man on the edge of the grid. Starts every ball, offers an angle, and plays into the free square when the press squeezes two squares.'
+},
+{
+  minutes:'25 to 40 min', title:'Part 2: Two boxes, play across the gap', short:'Part 2',
+  theme:'Keep it, then play through to the far box', format:'5v2 in the ball box, 3 waiting in the far box, keeper in the gap',
+  area:'Two 12m x 12m boxes, 8m gap', kit:'8 cones, 4 orange bibs, balls with the keeper',
+  start:'Keeper plays into Box 1',
+  L:34, W:14,
+  zones:[{x0:1,x1:13,y0:1,y1:13,label:'Box 1'},{x0:21,x1:33,y0:1,y1:13,label:'Box 2'}],
+  cones:[[1,1],[13,1],[1,13],[13,13],[21,1],[33,1],[21,13],[33,13]], goals:[],
+  players:[P('K','1',17,7),
+           P('B','4',3,4),P('B','8',11,5),P('B','6',10,11),P('B','5',4,10),P('B','10',7,3),
+           P('O','A',7,6),P('O','B',8,10),
+           P('B','2',24,4),P('B','7',31,5),P('B','11',27,11),
+           P('O','C',21,4),P('O','D',21,11)],
+  ball:'K1',
+  steps:[
+    {c:'Keeper (1) plays into 4. Keep it in Box 1. Short passes, move after you play it.', m:{B4:[4,5],OA:[6,5],B10:[8,4]}, p:['B4']},
+    {c:'4 to 8 to 6. Four passes done. Now you can play across the gap.', m:{B8:[11,7],B6:[9,10],OB:[9,8]}, p:['B8','B6']},
+    {c:'6 plays into the keeper in the gap. He opens his body to Box 2.', m:{K1:[17,6],B6:[11,9],OA:[12,8]}, p:['K1']},
+    {c:'Keeper finds 2 arriving in Box 2. The three in that box are already making it big.', m:{B2:[25,5],B7:[31,6],B11:[28,10],OC:[22,6]}, p:['B2']},
+    {c:'Or you go straight across: 8 drives a pass into 11, skipping the gap. Same point.', m:{B8:[12,6],B11:[26,9],OD:[22,10],B2:[24,6]}, p:['B11']},
+    {c:'Oranges shift across. Box 2 keeps it, then they can play back. Lose it: press, then the keeper restarts.', m:{OA:[20,5],OB:[20,10],OC:[26,6],OD:[27,10],K1:[17,8]}}
+  ],
+  setup:'Two 12m boxes, 8m gap. 5 blues and 2 oranges in the ball box. 3 blues wait in the far box, 2 oranges start on the edge of the gap. Keeper (1) stands in the gap.',
+  rules:'Two touches. Four passes in the ball box, then you must play across: through the keeper or a driven pass into the far box. That is 1 point. Then the far box becomes the ball box and the press shifts. Rounds last 2 minutes, then swap the pressers.',
+  restarts:'Oranges win it or ball out: keeper restarts into the box that is ready. The three waiting blues must be in position before the restart.',
+  points:'Keep it long enough to draw the press, then play across early, not late. The three in the far box: be ready, make that box big before the ball arrives. Driven pass to feet, or into the keeper if the gap is tight. Keeper: open up, look early, play with either foot.',
+  harder:'Only three passes before you must play across. Or the far box has one orange already in, so the first touch is under pressure.',
+  nums:'12 outfield is 8 blues and 4 oranges, as above. 14: 6v2 in the ball box and 4 waiting. 11: 4v2 in the ball box and 3 waiting, with 2 oranges shifting.',
+  gk:'Stands in the 8m gap. Starts the practice, offers a bounce to switch boxes, and restarts every ball. First touch out of his feet, then into the far box.'
+},
+{
+  minutes:'40 to 57 min', title:'Part 3: Positional game to a goal', short:'Part 3',
+  theme:'Width and depth, then a combination to finish', format:'6v6 plus keeper, one full size goal and two mini goals',
+  area:'40m x 30m, full size goal at the top, two mini goals at the bottom', kit:'1 full size goal, 2 mini goals, cones, orange bibs, balls',
+  start:'Drink first. Keeper (1) starts every Blues attack from the bottom',
+  L:40, W:30,
+  zones:[],
+  cones:[[0,0],[40,0],[0,30],[40,30]],
+  goals:[[20,0,7.3],[4,30,2.2],[36,30,2.2]],
+  players:[P('K','1',20,28),
+           P('B','5',14,24),P('B','2',26,24),
+           P('B','8',17,16),P('B','6',24,16),P('B','11',34,10),P('B','9',20,8),
+           P('O','A',16,20),P('O','B',24,20),P('O','C',14,12),P('O','D',26,12),P('O','E',10,6),P('O','F',30,6)],
+  ball:'K1',
+  steps:[
+    {c:'Keeper (1) starts short to 5. Width and depth first: 11 stays high and wide, 9 gets up the middle.', m:{B5:[13,23],B11:[35,9],B9:[21,7],OA:[15,21]}, p:['B5']},
+    {c:'5 to 8. 8 wall passes with 6. That is the combination.', m:{B8:[18,15],B6:[24,15],OB:[23,18],OC:[16,13]}, p:['B8','B6']},
+    {c:'6 finds 11 in the space on the far side, before they can shift.', m:{B11:[34,8],OD:[28,11],OF:[32,7],B6:[25,13]}, p:['B11']},
+    {c:'11 pulls it back to 9. 9 finishes in the full size goal. One point. A wall pass before the shot is two.', m:{B9:[21,4],B11:[32,7],OE:[16,6]}, p:['B9']},
+    {c:'If oranges win it, they go to the two mini goals. Keeper sets himself and talks to 5 and 2.', m:{K1:[20,28],B5:[14,26],B8:[20,25],B2:[26,26],OE:[8,24],OF:[32,24]}},
+    {c:'After 8 minutes, swap so the oranges attack the big goal and the keeper faces the other way.', m:{K1:[20,2],B9:[20,8]}}
+  ],
+  setup:'40m x 30m. Full size goal at the top, two mini goals at the bottom. 6v6. Blues attack the big goal, oranges counter to the mini goals. Keeper (1) starts every Blues attack from the bottom and defends the mini goal end if they lose it. Drink first.',
+  rules:'A finish on target in the big goal: 1 point. A wall pass or third man pass before the shot: 2 points. Mini goal on the counter: 1 point. Offside is on going to the big goal. You must have width and depth (one high, one wide) before you can shoot.',
+  restarts:'After a goal, keeper restarts for the blues, or a new ball in from the side if oranges have just scored. Restart on alternate sides. Swap ends after 8 minutes so the keeper faces both ways.',
+  points:'Width and depth first, then the combination. Support either side and behind. If it is tight, keep the ball and move it, then go again. Lose it: the defenders and the keeper drop in and guard the two mini goals. Keeper: start us well, then be ready to save the counter.',
+  harder:'Two touch max for the team with the ball. A goal in the first eight seconds after a restart counts double.',
+  nums:'12 outfield is 6v6 plus the keeper. 14: 7v7. 11: 5v5 plus the keeper, and one bumper on each side who cannot finish.',
+  gk:'Starts every Blues attack from the bottom, short or wide, with either foot. When we lose it he drops in, sets himself, and talks to his defenders to protect the two mini goals. After 8 minutes he faces the other way.'
+},
+{
+  minutes:'57 to 60 min', title:'Cool down and three questions', short:'Cool down',
+  theme:'Reflect', format:'Light jog and stretch', area:'Half pitch', kit:'None', start:'Keep it calm.',
+  L:30, W:20, zones:[], cones:[], goals:[],
+  players:[P('K','1',6,10),P('B','4',9,5),P('B','5',9,10),P('B','6',9,15),P('B','2',15,3),P('B','3',15,17),
+           P('B','7',14,7),P('B','8',13,10),P('B','10',14,13),P('B','9',20,8),P('B','11',20,12)],
+  ball:'B8',
+  steps:[
+    {c:'Question 1: Why do we move after we pass?', m:{B7:[13,8],B8:[13,10]}},
+    {c:'Question 2: How many blues in one square at a time?', m:{B2:[16,4],B3:[16,16],B4:[10,6],B6:[10,14]}},
+    {c:'Question 3: Keeper, where do you play it when two squares are pressed?', m:{K1:[7,10]}}
+  ],
+  setup:'Light jog and stretch.',
+  rules:'Ask the three questions. Answers: we move to make a new angle and to keep the box big. No more than two blues in a square. Keeper: play into the free square, or the free man.',
+  restarts:'',
+  points:'Pass, then move. Occupy the space, do not all go to the ball. Keeper: play into the free square.',
+  harder:'Save one coaching line each in Touchline Reflect.',
+  nums:'',
+  gk:'Answers question 3: when two squares are pressed, look to the free square first.'
+}
+];
+
+
+/* ---------- Build states ---------- */
+PARTS.forEach(part => {
+  const pos = {}; part.players.forEach(p => pos[p.id] = [p.x, p.y]);
+  let holder = part.ball;
+  part.states = [{ pos: JSON.parse(JSON.stringify(pos)), holder }];
+  part.steps.forEach(s => {
+    const prev = part.states[part.states.length - 1];
+    const np = JSON.parse(JSON.stringify(prev.pos));
+    for (const k in (s.m || {})) { if (!np[k]) console.warn('Unknown id', k); np[k] = s.m[k]; }
+    const h = s.p ? s.p[s.p.length - 1] : prev.holder;
+    part.states.push({ pos: np, holder: h });
+  });
+});
+
+/* Sequence of screens */
+const SEQ = [];
+PARTS.forEach((part, i) => {
+  SEQ.push({ part:i, type:'intro', dur:INTRO_DUR });
+  part.steps.forEach((s, k) => SEQ.push({ part:i, type:'step', k, dur:STEP_DUR }));
+  SEQ.push({ part:i, type:'outro', dur:OUTRO_DUR });
+});
+
+/* ---------- Canvas setup ---------- */
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+ctx.scale(2, 2);   // draw in 1280 x 720 design units at 2x for sharpness
+
+const AREA = { x:40, y:62, w:1200, h:526 };   // pitch area
+const MARGIN = 30;
+
+function geom(part) {
+  const s = Math.min((AREA.w - 2*MARGIN) / part.L, (AREA.h - 2*MARGIN) / part.W);
+  const pw = part.L * s, ph = part.W * s;
+  return { s, ox: AREA.x + (AREA.w - pw)/2, oy: AREA.y + (AREA.h - ph)/2, pw, ph };
+}
+const toPx = (g, x, y) => [g.ox + x*g.s, g.oy + y*g.s];
+
+const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+const lerp = (a, b, t) => a + (b - a)*t;
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y); ctx.arcTo(x+w, y, x+w, y+h, r); ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r); ctx.arcTo(x, y, x+w, y, r); ctx.closePath();
+}
+function wrap(text, maxW) {
+  const words = String(text).split(' '); const lines = []; let line = '';
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+const sentences = t => String(t).split(/(?<=\.)\s+/).map(s => s.trim()).filter(Boolean);
+
+/* ---------- Drawing pieces ---------- */
+function drawPitch(part, g) {
+  // grass with a margin
+  ctx.fillStyle = COL.grass;
+  roundRect(g.ox - 22, g.oy - 22, g.pw + 44, g.ph + 44, 12); ctx.fill();
+  // mowing stripes across the length
+  const n = part.L >= 30 ? Math.round(part.L / 4) : Math.round(part.L / 2);
+  const sw = (g.pw + 44) / n;
+  ctx.save(); roundRect(g.ox - 22, g.oy - 22, g.pw + 44, g.ph + 44, 12); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.045)';
+  for (let i = 0; i < n; i += 2) ctx.fillRect(g.ox - 22 + i*sw, g.oy - 22, sw, g.ph + 44);
+  ctx.restore();
+  // zones
+  part.zones.forEach(z => {
+    const [x0, y0] = toPx(g, z.x0, z.y0), [x1, y1] = toPx(g, z.x1, z.y1);
+    ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(x0, y0, x1-x0, y1-y0);
+    ctx.setLineDash([9, 7]); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 2;
+    [[x0,y0,x1,y0],[x0,y1,x1,y1],[x0,y0,x0,y1],[x1,y0,x1,y1]].forEach(([a,b,c,d]) => { ctx.beginPath(); ctx.moveTo(a,b); ctx.lineTo(c,d); ctx.stroke(); });
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = `600 14px ${FONT}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(z.label, x0 + 6, y0 + 5);
+  });
+  // boundary
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+  ctx.strokeRect(g.ox, g.oy, g.pw, g.ph);
+  // mini goals
+  part.goals.forEach(([cx, cy, w]) => {
+    const [x0] = toPx(g, cx - w/2, cy), [x1, y] = toPx(g, cx + w/2, cy);
+    const d = 13, top = cy === 0 ? y - d : y;
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x0, top, x1-x0, d);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(x0, top, x1-x0, d);
+  });
+  // cones / poles
+  part.cones.forEach(([x, y]) => { const [px, py] = toPx(g, x, y); drawCone(px, py); });
+}
+function drawCone(px, py, size = 9) {
+  ctx.beginPath(); ctx.moveTo(px, py - size); ctx.lineTo(px + size*0.9, py + size*0.6); ctx.lineTo(px - size*0.9, py + size*0.6); ctx.closePath();
+  ctx.fillStyle = COL.cone; ctx.fill(); ctx.strokeStyle = '#5a3d00'; ctx.lineWidth = 1.2; ctx.stroke();
+}
+function drawPlayer(team, label, px, py) {
+  const st = TEAM[team];
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.beginPath(); ctx.arc(px, py, R, 0, Math.PI*2); ctx.fillStyle = st.fill; ctx.fill();
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(px, py, R, 0, Math.PI*2);
+  ctx.strokeStyle = team === 'Y' ? '#14213D' : '#fff'; ctx.lineWidth = team === 'K' ? 3.5 : 2.5; ctx.stroke();
+  if (team === 'Y') { ctx.beginPath(); ctx.arc(px, py, R + 2, 0, Math.PI*2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke(); }
+  ctx.fillStyle = st.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `800 ${label.length > 1 ? 17 : 20}px ${FONT}`;
+  ctx.fillText(label, px, py + 1);
+}
+function drawBall(px, py) {
+  ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI*2);
+  ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(px, py, 2.4, 0, Math.PI*2); ctx.fillStyle = '#111'; ctx.fill();
+}
+function arrow(x1, y1, x2, y2, color, dashed, alpha = 1) {
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+  if (len < 2*R + 10) return;
+  const ux = dx/len, uy = dy/len;
+  const sx = x1 + ux*(R + 4), sy = y1 + uy*(R + 4);
+  const ex = x2 - ux*(R + 6), ey = y2 - uy*(R + 6);
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = dashed ? 2.5 : 3.5;
+  ctx.setLineDash(dashed ? [8, 6] : []);
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex - ux*8, ey - uy*8); ctx.stroke();
+  ctx.setLineDash([]);
+  const hw = 7, hl = 14;
+  ctx.beginPath(); ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - ux*hl - uy*hw, ey - uy*hl + ux*hw);
+  ctx.lineTo(ex - ux*hl + uy*hw, ey - uy*hl - ux*hw); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+const BOFF = R * 0.95;   // ball offset beside the player
+function beside(p) { return [p[0] + BOFF, p[1] + BOFF]; }
+
+/* ---------- Scene at a time ---------- */
+function drawScene(part, stepIdx, t) {
+  // stepIdx = -1 for start state, k for step k animating, or 'end' for final state
+  const g = geom(part);
+  drawPitch(part, g);
+  let from, to, step = null;
+  if (stepIdx === -1) { from = to = part.states[0]; }
+  else if (stepIdx === 'end') { from = to = part.states[part.states.length - 1]; }
+  else { from = part.states[stepIdx]; to = part.states[stepIdx + 1]; step = part.steps[stepIdx]; }
+
+  const runT = step ? ease(clamp((t - 0.2) / 2.6)) : 1;
+  const cur = {};
+  part.players.forEach(p => {
+    const a = toPx(g, ...from.pos[p.id]), b = toPx(g, ...to.pos[p.id]);
+    cur[p.id] = [lerp(a[0], b[0], runT), lerp(a[1], b[1], runT)];
+  });
+
+  // arrows
+  if (step) {
+    const fade = 1 - clamp((t - (STEP_DUR - 0.6)) / 0.6) * 0.5;
+    for (const id in (step.m || {})) {
+      const a = toPx(g, ...from.pos[id]), b = toPx(g, ...to.pos[id]);
+      arrow(a[0], a[1], b[0], b[1], 'rgba(255,255,255,0.95)', true, fade);
+    }
+    if (step.p) {
+      let passer = from.holder;
+      step.p.forEach(rc => {
+        const a = toPx(g, ...(passer === from.holder ? from.pos[passer] : to.pos[passer])), b = toPx(g, ...to.pos[rc]);
+        arrow(a[0], a[1], b[0], b[1], COL.pass, false, fade);
+        passer = rc;
+      });
+    }
+  }
+
+  // players (keeper first so outfield sit on top where they overlap)
+  const order = part.players.slice().sort((a, b) => (a.team === 'K' ? -1 : 0) - (b.team === 'K' ? -1 : 0));
+  order.forEach(p => drawPlayer(p.team, p.label, ...cur[p.id]));
+
+  // ball
+  let ball;
+  if (step && step.p) {
+    const chain = [from.holder, ...step.p];
+    const t0 = 0.5, t1 = chain.length > 2 ? 3.2 : 2.3;
+    const segs = chain.length - 1;
+    if (t <= t0) ball = beside(cur[chain[0]]);
+    else if (t >= t1) ball = beside(cur[chain[chain.length - 1]]);
+    else {
+      const u = (t - t0) / (t1 - t0) * segs, i = Math.min(segs - 1, Math.floor(u)), f = ease(u - i);
+      const a = beside(cur[chain[i]]), b = beside(cur[chain[i + 1]]);
+      ball = [lerp(a[0], b[0], f), lerp(a[1], b[1], f)];
+    }
+  } else {
+    ball = beside(cur[(step ? to : from).holder]);
+  }
+  drawBall(...ball);
+}
+
+/* ---------- Frame chrome ---------- */
+function drawHeader(part) {
+  ctx.fillStyle = '#0b1a45'; ctx.fillRect(0, 0, 1280, 54);
+  ctx.fillStyle = COL.gold; ctx.fillRect(0, 54, 1280, 3);
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.font = `800 26px ${FONT}`; ctx.fillStyle = COL.gold;
+  const stamp = part.minutes + ': ';
+  ctx.fillText(stamp, 22, 28);
+  const sw = ctx.measureText(stamp).width;
+  ctx.fillStyle = '#fff'; ctx.font = `700 24px ${FONT}`;
+  ctx.fillText(part.title, 22 + sw, 28);
+  ctx.textAlign = 'right'; ctx.font = `600 15px ${FONT}`; ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.fillText('U15 Blues · Pass, then move', 1258, 20);
+  ctx.fillText('Wed 2 Dec · 20:00 to 21:00', 1258, 38);
+}
+function drawLegend(part) {
+  const teams = [...new Set(part.players.map(p => p.team))];
+  const order = ['B', 'K', 'O', 'Y'].filter(t => teams.includes(t));
+  const items = order.map(t => ({ kind:'team', t, label: TEAM[t].name }));
+  items.push({ kind:'pass', label:'Pass' }, { kind:'run', label:'Run' }, { kind:'ball', label:'Ball' });
+  if (part.cones.length) items.push({ kind:'cone', label: part.goals.length ? 'Pole' : 'Cone / pole' });
+  if (part.goals.length) items.push({ kind:'goal', label: part.goals.some(g=>g[2]>=5) ? 'Goal' : 'Mini goal' });
+  ctx.font = `600 15px ${FONT}`;
+  const widths = items.map(it => 30 + ctx.measureText(it.label).width + 22);
+  let x = 640 - widths.reduce((a, b) => a + b, 0) / 2;
+  const y = 604;
+  items.forEach((it, i) => {
+    const cx = x + 11;
+    if (it.kind === 'team') {
+      ctx.beginPath(); ctx.arc(cx, y, 9, 0, Math.PI*2); ctx.fillStyle = TEAM[it.t].fill; ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    } else if (it.kind === 'pass' || it.kind === 'run') {
+      ctx.strokeStyle = it.kind === 'pass' ? COL.pass : '#fff'; ctx.lineWidth = 3;
+      ctx.setLineDash(it.kind === 'run' ? [5, 4] : []);
+      ctx.beginPath(); ctx.moveTo(cx - 11, y); ctx.lineTo(cx + 6, y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.moveTo(cx + 13, y); ctx.lineTo(cx + 4, y - 5); ctx.lineTo(cx + 4, y + 5); ctx.fill();
+    } else if (it.kind === 'ball') { drawBall(cx, y); }
+    else if (it.kind === 'cone') { drawCone(cx, y + 2, 8); }
+    else if (it.kind === 'goal') { ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(cx - 11, y - 5, 22, 10); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(cx - 11, y - 5, 22, 10); }
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(it.label, x + 28, y + 1);
+    x += widths[i];
+  });
+}
+function drawCaption(label, text, progress) {
+  ctx.fillStyle = '#0b1a45'; ctx.fillRect(0, 622, 1280, 98);
+  ctx.fillStyle = COL.gold; ctx.fillRect(0, 622, 1280, 3);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = `800 16px ${FONT}`; ctx.fillStyle = COL.gold;
+  ctx.fillText(label, 24, 644);
+  ctx.font = `600 25px ${FONT}`; ctx.fillStyle = '#fff';
+  const lines = wrap(text, 1232).slice(0, 2);
+  lines.forEach((l, i) => ctx.fillText(l, 24, 676 + i*30 - (lines.length === 1 ? 0 : 0)));
+  // progress bar
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(0, 716, 1280, 4);
+  ctx.fillStyle = COL.gold; ctx.fillRect(0, 716, 1280 * clamp(progress), 4);
+}
+
+/* ---------- Cards ---------- */
+function cardBox() {
+  ctx.fillStyle = 'rgba(6,16,43,0.62)'; ctx.fillRect(0, 57, 1280, 565);
+  ctx.fillStyle = 'rgba(11,26,69,0.96)'; roundRect(170, 72, 940, 510, 16); ctx.fill();
+  ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; roundRect(170, 72, 940, 510, 16); ctx.stroke();
+}
+function drawIntro(part) {
+  cardBox();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = COL.gold; ctx.font = `800 20px ${FONT}`; ctx.fillText(part.minutes.toUpperCase(), 206, 118);
+  ctx.fillStyle = '#fff'; ctx.font = `800 32px ${FONT}`;
+  const tl = wrap(part.title, 860); tl.forEach((l, i) => ctx.fillText(l, 206, 158 + i*38));
+  let y = 158 + tl.length*38 + 16;
+  const rows = [['Theme', part.theme], ['Format', part.format], ['Area', part.area], ['Kit', part.kit], ['How it starts', part.start], ['Keeper (1)', part.gk]];
+  rows.forEach(([k, v]) => {
+    ctx.font = `800 19px ${FONT}`; ctx.fillStyle = COL.gold; ctx.fillText(k, 206, y);
+    ctx.font = `500 20px ${FONT}`; ctx.fillStyle = '#fff';
+    const ls = wrap(v, 700); ls.forEach((l, i) => ctx.fillText(l, 376, y + i*26));
+    y += ls.length*26 + 12;
+  });
+}
+function drawOutro(part) {
+  cardBox();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = COL.gold; ctx.font = `800 20px ${FONT}`; ctx.fillText(part.short.toUpperCase() + ' · COACHING POINTS', 206, 118);
+  let y = 158;
+  const block = (items) => {
+    ctx.font = `500 20px ${FONT}`; ctx.fillStyle = '#fff';
+    items.forEach(s => {
+      const ls = wrap(s, 820);
+      ctx.fillStyle = COL.gold; ctx.beginPath(); ctx.arc(214, y - 7, 4.5, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ls.forEach((l, i) => ctx.fillText(l, 232, y + i*26));
+      y += ls.length*26 + 8;
+    });
+  };
+  block(sentences(part.points));
+  y += 14;
+  ctx.fillStyle = COL.gold; ctx.font = `800 20px ${FONT}`; ctx.fillText('MAKE IT HARDER', 206, y); y += 34;
+  block(sentences(part.harder));
+}
+
+/* ---------- Player state ---------- */
+let idx = 0, t = 0, playing = false, runOnce = false, last = null;
+
+/* ---------- r120: voice (Andy, same lines as the session videos). One clip per intro and step. ---------- */
+const AUD = {"0_0":11.74,"0_1":5.64,"0_2":5.3,"0_3":5.16,"0_4":4.99,"0_5":4.1,"1_0":13.03,"1_1":4.9,"1_2":7.15,"1_3":4.63,"1_4":4.9,"1_5":5.52,"1_6":7.3,"2_0":11.33,"2_1":7.78,"2_2":5.06,"2_3":4.34,"2_4":5.33,"2_5":6.5,"2_6":9.84,"3_0":14.66,"3_1":7.58,"3_2":4.54,"3_3":3.98,"3_4":9.02,"3_5":7.34,"3_6":6.6,"4_0":5.74,"4_1":6.22,"4_2":4.99,"4_3":7.44};
+const AUD_DIR = 'audio/s0212_pass_then_move/';
+const vo = document.getElementById('vo');
+let muted = false, audOk = true, audKey = '';
+const BAD = {};   /* clips that did not load: skip them, the words stay on screen */
+try { muted = localStorage.getItem('s0212.mute') === '1'; } catch (e) {}
+function clipKey(i) { const it = SEQ[i]; if (!it) return ''; const k = it.type === 'intro' ? 0 : it.type === 'step' ? it.k + 1 : -1; return k < 0 ? '' : it.part + '_' + k; }
+function durOf(i) { const it = SEQ[i], ck = clipKey(i), a = (!muted && audOk && !BAD[ck] && AUD[ck]) || 0; return Math.max(it.dur, a ? a + 0.6 : 0); }
+function sndMsg(m) { const e = document.getElementById('snd'); if (e) e.textContent = m || ''; }
+function voStop() { try { vo.pause(); } catch (e) {} }
+function voPlay(fromT) {
+  const k = clipKey(idx);
+  if (muted || !audOk || !k || !AUD[k] || BAD[k]) { voStop(); return; }
+  if (fromT >= AUD[k]) { voStop(); return; }
+  try {
+    if (audKey !== k) { audKey = k; vo.src = AUD_DIR + 'p' + k + '.mp3?v=121'; }
+    if (fromT > 0.05 && Math.abs((vo.currentTime || 0) - fromT) > 0.4) { try { vo.currentTime = fromT; } catch (e) {} }
+    else if (fromT <= 0.05) { try { vo.currentTime = 0; } catch (e) {} }
+    const p = vo.play(); if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError') sndMsg('Tap Play to hear the coach.'); });
+  } catch (e) {}
+  const n = clipKey(idx + 1);   /* fetch the next clip quietly so it is ready on weak signal */
+  if (n && AUD[n] && window.fetch) { try { fetch(AUD_DIR + 'p' + n + '.mp3?v=121').catch(() => {}); } catch (e) {} }
+}
+vo.addEventListener('error', () => { if (!vo.getAttribute('src')) return; if (audKey) BAD[audKey] = true; if (Object.keys(BAD).length >= 3) audOk = false; sndMsg('Sound did not load. The words are on screen.'); });
+vo.addEventListener('playing', () => sndMsg(''));
+
+function render() {
+  const item = SEQ[idx], part = PARTS[item.part];
+  ctx.fillStyle = COL.navy; ctx.fillRect(0, 0, 1280, 720);
+  const D = durOf(idx);
+  if (item.type === 'intro') {
+    drawScene(part, -1, 0); drawIntro(part);
+    drawCaption('INTRO · ' + part.short.toUpperCase(), 'How it starts: ' + part.start, t / D);
+  } else if (item.type === 'outro') {
+    drawScene(part, 'end', 0); drawOutro(part);
+    drawCaption('COACHING POINTS', 'Freeze it, check the coaching points, then make it harder if they have got it.', t / D);
+  } else {
+    drawScene(part, item.k, t);
+    drawCaption(`STEP ${item.k + 1} OF ${part.steps.length}`, part.steps[item.k].c, t / D);
+  }
+  drawHeader(part);
+  drawLegend(part);
+}
+
+function tick(ts) {
+  if (last == null) last = ts;
+  const dt = Math.min(0.1, (ts - last) / 1000); last = ts;
+  const D = durOf(idx);
+  if (playing) {
+    t += dt;
+    if (t >= D) {
+      if (idx < SEQ.length - 1) { setIdx(idx + 1, false); }
+      else { t = D; setPlaying(false); }
+    }
+  } else if (runOnce) {
+    t += dt;
+    if (t >= D) { t = D; runOnce = false; }
+  }
+  render();
+  requestAnimationFrame(tick);
+}
+
+const btnPlay = document.getElementById('play');
+const rplay = document.getElementById('rplay');
+const sel = document.getElementById('jump');
+const notes = document.getElementById('notes');
+
+function setPlaying(v) {
+  playing = v; runOnce = false;
+  if (v && idx === SEQ.length - 1 && t >= durOf(idx)) setIdx(0, false);
+  btnPlay.innerHTML = v ? '&#10074;&#10074; Pause' : '&#9654; Play';
+  rplay.innerHTML = v ? '&#10074;&#10074;' : '&#9654;';
+  if (v) voPlay(t); else voStop();
+}
+let shownPart = -1;
+function setIdx(i, once = true) {
+  idx = clamp(i, 0, SEQ.length - 1); t = 0;
+  runOnce = !playing && once;
+  if (playing || runOnce) voPlay(0); else voStop();
+  const p = SEQ[idx].part;
+  if (sel.value != p) sel.value = p;
+  if (p !== shownPart) { shownPart = p; showNotes(p); }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function list(text) { return '<ul>' + sentences(text).map(s => `<li>${esc(s)}</li>`).join('') + '</ul>'; }
+function showNotes(i) {
+  const p = PARTS[i];
+  let h = `<h2>Coach notes: ${esc(p.minutes)}: ${esc(p.title)}</h2>
+  <div class="meta">Theme: ${esc(p.theme)} · Format: ${esc(p.format)} · Area: ${esc(p.area)} · Kit: ${esc(p.kit)}</div>
+  <h3>Set up</h3><p>${esc(p.setup)}</p>
+  <h3>Rules</h3>${list(p.rules)}`;
+  if (p.restarts) h += `<h3>Restarts</h3>${list(p.restarts)}`;
+  h += `<h3>Coaching points</h3>${list(p.points)}
+  <h3>Make it harder</h3>${list(p.harder)}
+  <h3>Keeper (1) in this part</h3><p>${esc(p.gk)}</p>`;
+  if (p.nums) h += `<h3>If numbers change</h3><p>${esc(p.nums)}</p>`;
+  notes.innerHTML = h;
+}
+
+PARTS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${p.minutes}: ${p.short}`; sel.appendChild(o); });
+sel.addEventListener('change', () => setIdx(SEQ.findIndex(s => s.part == sel.value)));
+btnPlay.addEventListener('click', () => setPlaying(!playing));
+document.getElementById('next').addEventListener('click', () => setIdx(idx + 1));
+document.getElementById('prev').addEventListener('click', () => setIdx(idx - 1));
+document.getElementById('restart').addEventListener('click', () => { setIdx(0, false); setPlaying(true); });
+cv.addEventListener('click', () => setPlaying(!playing));
+document.getElementById('rprev').addEventListener('click', () => setIdx(idx - 1));
+document.getElementById('rnext').addEventListener('click', () => setIdx(idx + 1));
+rplay.addEventListener('click', () => setPlaying(!playing));
+
+/* r120: sound on or off */
+function setMute(m) {
+  muted = m; try { localStorage.setItem('s0212.mute', m ? '1' : '0'); } catch (e) {}
+  const b = document.getElementById('mute'), r = document.getElementById('rmute');
+  b.innerHTML = m ? '&#128263; Sound off' : '&#128266; Sound on'; b.setAttribute('aria-pressed', m ? 'true' : 'false');
+  r.innerHTML = m ? '&#128263;' : '&#128266;'; r.setAttribute('aria-pressed', m ? 'true' : 'false');
+  if (m) voStop(); else if (playing) voPlay(t);
+}
+document.getElementById('mute').addEventListener('click', () => setMute(!muted));
+document.getElementById('rmute').addEventListener('click', () => setMute(!muted));
+
+/* r120: Full screen. Real Full screen where the browser allows it (Android, PC). iPhone Safari only lets
+   videos go full screen, so there the page fills the screen with CSS instead. Exit button and Back always show. */
+const fsEl = document.documentElement;
+function realFs() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function fsIn() {
+  document.body.classList.add('fs');
+  const rq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+  if (rq) {
+    try {
+      const p = rq.call(fsEl);
+      const lock = () => { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} };
+      if (p && p.then) p.then(lock).catch(() => {}); else lock();
+    } catch (e) {}
+  }
+}
+function fsOut() {
+  document.body.classList.remove('fs');
+  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+  if (realFs()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) { try { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {} } }
+}
+function fsChange() { if (!realFs() && document.body.classList.contains('fs') && document.body.dataset.realfs === '1') document.body.classList.remove('fs'); document.body.dataset.realfs = realFs() ? '1' : '0'; }
+document.addEventListener('fullscreenchange', fsChange);
+document.addEventListener('webkitfullscreenchange', fsChange);
+document.getElementById('fs').addEventListener('click', fsIn);
+document.getElementById('fsx').addEventListener('click', fsOut);
+
+/* r120: phone turned sideways fills the screen too */
+const landMQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (max-height: 520px)') : null;
+function landCheck() { document.body.classList.toggle('land', !!(landMQ && landMQ.matches)); }
+if (landMQ) { if (landMQ.addEventListener) landMQ.addEventListener('change', landCheck); else if (landMQ.addListener) landMQ.addListener(landCheck); }
+window.addEventListener('resize', landCheck);
+landCheck();
+document.getElementById('rback').setAttribute('href', document.getElementById('back').getAttribute('href'));
+
+document.addEventListener('keydown', e => {
+  if (e.target === sel) return;
+  if (e.key === 'Escape' && document.body.classList.contains('fs')) { fsOut(); return; }
+  if (e.key === 'f' || e.key === 'F') { if (document.body.classList.contains('fs')) fsOut(); else fsIn(); return; }
+  if (e.key === 'm' || e.key === 'M') { setMute(!muted); return; }
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (e.code === 'ArrowRight') setIdx(idx + 1);
+  else if (e.code === 'ArrowLeft') setIdx(idx - 1);
+  else if (e.key === 'r' || e.key === 'R') { setIdx(0, false); setPlaying(true); }
+});
+
+setMute(muted);
+setIdx(0, false);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
