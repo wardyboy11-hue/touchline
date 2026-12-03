@@ -1,3 +1,8 @@
+/* r122 additions on the live Code_v39 project. Not a new deployment.
+ * Paste this Code.gs over the existing script, then Manage deployments, edit the existing deployment, New version.
+ * Added: fixture surface and what to bring; answer lift flag and note, with an alert to both coaches when there is a reason or a note; WeekNotes (f.weeknote, f.weeknotes, week.list).
+ * Kit and kit colours were already on the live fixture. Every other live function is unchanged.
+ */
 /* Touchline Apps Script Code_v39 (release 117). Built on the live v38 source pulled with clasp on 24 Nov 2026.
  * NOT deployed. Tim must say yes first.
  * Deploy: Manage deployments, edit AKfycby3YUAg5Qnc... (the existing deployment), New version. Never New deployment. Never paste Code_v33.gs.
@@ -116,6 +121,7 @@ function doPost(e) {
     if (b.action === 'feed.del') return out_({ ok: true, data: feedDel_(b) });
     if (b.action === 'push.stats') return out_({ ok: true, data: pushStats_() });
     if (b.action === 'alert.send') return out_({ ok: true, data: notify_(clean_(b.title, 100) || 'Latics alert', clean_(b.msg, 500), clean_(b.level, 8)) });
+    if (b.action === 'week.list') return out_({ ok: true, data: { rows: weekNotesAll_() } });
     if (b.action === 'travel.send') return out_({ ok: true, data: travelSend_(b) });
     if (b.action === 'travel.list') return out_({ ok: true, data: { rows: travelList_() } });
     if (b.action === 'motm.status') return out_({ ok: true, data: motmStatus_(b) });
@@ -332,10 +338,9 @@ function fam_(b) {
     var posts = (settings_().posts || []).filter(function (p) { return p.status === 'published' && p.date >= yest; })
       .sort(function (a, b2) { return String(a.date).localeCompare(String(b2.date)); }).slice(0, 6)
       .map(function (p) { return { id: p.id, type: p.type, date: p.date, time: p.time || '', place: p.place || '', title: p.title || '', why: p.why || '', bring: p.bring || '' }; });
-    var mine = {};
-    var rsn = {};
+    var mine = {}, rsn = {}, lift = {};
     var ansAll = answers_();
-    ansAll.forEach(function (r) { if (r.playerId === pid) { mine[r.postId] = r.answer; if (r.reason) rsn[r.postId] = r.reason; } });
+    ansAll.forEach(function (r) { if (r.playerId === pid) { mine[r.postId] = r.answer; if (r.reason) rsn[r.postId] = r.reason; if (r.lift) lift[r.postId] = r.lift; } });
     /* r100: shirt numbers only for family attendance summary. No names. */
     var att = {};
     posts.forEach(function (p) {
@@ -377,7 +382,7 @@ function fam_(b) {
       var sn = function (a) { return a.sort(function (x, y) { return (Number(x) || 0) - (Number(y) || 0) || String(x).localeCompare(String(y)); }); };
       evAtt[e.id] = { Y: sn(Y), N: sn(N), none: sn(none) };
     });
-    return { rsn: rsn, first: first, role: role, cap: String(me.cap || ''), honours: String(me.honours || ''), fan: role === 'parent' ? (me.fan || '') : '', photo: photo_(pid), bday: bday, age: age, obj: me.objOn ? String(me.obj || '') : '', tips: String(fm.tips || ''), working: String(fm.working || ''), posts: posts, mine: mine, att: att, evAtt: evAtt, evMine: evMine, today: today, vote: voteState_(pid, pl, role), squadNums: Object.keys(pl).map(function (id) { return { id: id, num: String((pl[id] && pl[id].num) || '').trim() }; }).filter(function (c) { return c.num; }).sort(function (a, b) { return (Number(a.num) || 0) - (Number(b.num) || 0); }), res: resTitles_(pid), x: famExtra_(pid, role, pl), head: headWeek_(), feed: feedFor_(pid).slice(0, 12) };
+    return { rsn: rsn, lift: lift, notes: weekNotesFor_(pid), first: first, role: role, cap: String(me.cap || ''), honours: String(me.honours || ''), fan: role === 'parent' ? (me.fan || '') : '', photo: photo_(pid), bday: bday, age: age, obj: me.objOn ? String(me.obj || '') : '', tips: String(fm.tips || ''), working: String(fm.working || ''), posts: posts, mine: mine, att: att, evAtt: evAtt, evMine: evMine, today: today, vote: voteState_(pid, pl, role), squadNums: Object.keys(pl).map(function (id) { return { id: id, num: String((pl[id] && pl[id].num) || '').trim() }; }).filter(function (c) { return c.num; }).sort(function (a, b) { return (Number(a.num) || 0) - (Number(b.num) || 0); }), res: resTitles_(pid), x: famExtra_(pid, role, pl), head: headWeek_(), feed: feedFor_(pid).slice(0, 12) };
   }
   if (b.action === 'f.ev.answer') {
     var a2 = String(b.answer || '').toUpperCase();
@@ -399,13 +404,18 @@ function fam_(b) {
     if (!/^[YNM]$/.test(a) || !b.postId) throw new Error('Bad answer.');
     var post = (settings_().posts || []).filter(function (p) { return p.id === b.postId && p.status === 'published'; })[0];
     if (!post) throw new Error('That post is not open.');
-    answers_(); // makes sure the reason column exists
+    answers_(); // makes sure the reason, lift and note columns exist
     var why = a === 'N' ? clean_(b.reason, 200) : '';
-    var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt', 'reason']), last = sh.getLastRow();
+    var liftAns = String(b.lift || '').toUpperCase() === 'Y' ? 'Y' : (String(b.lift || '').toUpperCase() === 'N' ? 'N' : '');
+    var note = clean_(b.note, 200);
+    var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt', 'reason', 'lift', 'note']), last = sh.getLastRow();
     var rows = last > 1 ? sh.getRange(2, 1, last - 1, 2).getValues() : [], row = 0;
     for (var i = 0; i < rows.length; i++) { if (rows[i][0] === b.postId && rows[i][1] === pid) { row = i + 2; break; } }
-    if (row) sh.getRange(row, 3, 1, 3).setValues([[a, Date.now(), why]]); else sh.appendRow([b.postId, pid, a, Date.now(), why]);
+    if (row) sh.getRange(row, 3, 1, 5).setValues([[a, Date.now(), why, liftAns, note]]); else sh.appendRow([b.postId, pid, a, Date.now(), why, liftAns, note]);
     attLog_(post, pid, role, a, why);
+    if (why || note) {
+      try { notify_('Attendance note', firstName_(me, pl) + (role === 'player' ? ' (player)' : ' (parent)') + ': ' + (why || note), 'normal'); } catch (eAns) {}
+    }
     return { ok: true };
   }
   if (b.action === 'f.res') {
@@ -514,6 +524,8 @@ function fam_(b) {
   if (b.action === 'f.voice.pub') return { rows: voicePub_() };
   if (b.action === 'f.voice.squad') { if (role !== 'player') throw new Error('This page is for players.'); return { squad: voiceSquad_() }; }
   if (b.action === 'f.voice.add') { return voiceAdd_(b, pid, role, me); }
+  if (b.action === 'f.weeknote') return weekNoteAdd_(pid, role, me, b);
+  if (b.action === 'f.weeknotes') return { rows: weekNotesFor_(pid) };
   if (b.action === 'f.voice.mine') { return { rows: voiceRows_().filter(function (r) { return (r.kind === 'pq' && r.d.pid === pid) || (r.kind === 'q' && role === 'player' && (r.d.named ? r.d.pid === pid : r.d.ap === pid)); }).sort(function (a, b) { return b.at - a.at; }).map(function (r) { return { q: r.d.text, a: r.answer, att: r.d.att || [], anon: r.kind === 'q' && !r.d.named }; }) }; }
   if (b.action === 'f.feed') return { rows: feedFor_(pid, role) };
   if (b.action === 'f.push') return pushMark_(pid, role, b);
@@ -627,9 +639,37 @@ function photoSet_(b) {
   return { ok: true };
 }
 function answers_() {
-  var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt', 'reason']), last = sh.getLastRow();
-  if (String(sh.getRange(1, 5).getValue()) !== 'reason') sh.getRange(1, 5).setValue('reason').setFontWeight('bold');
-  return last > 1 ? sh.getRange(2, 1, last - 1, 5).getValues().map(function (r) { return { postId: r[0], playerId: r[1], answer: r[2], at: r[3], reason: String(r[4] || '') }; }) : [];
+  var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt', 'reason', 'lift', 'note']);
+  if (sh.getMaxColumns() < 7) sh.insertColumnsAfter(sh.getMaxColumns(), 7 - sh.getMaxColumns());
+  var heads = ['postId', 'playerId', 'answer', 'updatedAt', 'reason', 'lift', 'note'];
+  for (var c = 0; c < 7; c++) { if (String(sh.getRange(1, c + 1).getValue()) !== heads[c]) sh.getRange(1, c + 1).setValue(heads[c]).setFontWeight('bold'); }
+  var last = sh.getLastRow();
+  return last > 1 ? sh.getRange(2, 1, last - 1, 7).getValues().map(function (r) { return { postId: r[0], playerId: r[1], answer: r[2], at: r[3], reason: String(r[4] || ''), lift: String(r[5] || ''), note: String(r[6] || '') }; }) : [];
+}
+/* r122: a note for both coaches. Stored by player id, so the parent and the player see only their own. */
+function weekTab_() { return tab_('WeekNotes', ['id', 'pid', 'role', 'kind', 'ref', 'text', 'at', 'who']); }
+function weekNotesAll_() {
+  var sh = weekTab_(), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 8).getValues().map(function (r) {
+    return { id: String(r[0]), pid: String(r[1]), role: String(r[2]), kind: String(r[3]), ref: String(r[4]), text: String(r[5]), at: Number(r[6]) || 0, who: String(r[7] || '') };
+  }).sort(function (a, b) { return b.at - a.at; }).slice(0, 80);
+}
+function weekNotesFor_(pid) {
+  return weekNotesAll_().filter(function (r) { return r.pid === pid; }).map(function (r) { return { id: r.id, kind: r.kind, text: r.text, at: r.at }; });
+}
+function weekNoteAdd_(pid, role, me, b) {
+  var text = clean_(b.text, 200);
+  if (text.length < 2) throw new Error('Write a few words first.');
+  var ck = CacheService.getScriptCache(), wkKey = 'wk:' + pid, wn = Number(ck.get(wkKey) || 0);
+  if (wn >= 12) throw new Error('That is plenty for now. Try again later.');
+  ck.put(wkKey, String(wn + 1), 3600);
+  var kind = clean_(b.kind, 12) || 'message';
+  var who = role === 'player' ? ('Player shirt ' + String(me.num || '?')) : ('Parent of ' + firstName_(me, players_()));
+  var id = Utilities.getUuid().slice(0, 8);
+  weekTab_().appendRow([id, pid, role, kind, clean_(b.ref, 40), text, String(Date.now()), who]);
+  try { notify_('Message for both coaches', who + ': ' + text, 'normal'); } catch (eWk) {}
+  return { ok: true, id: id };
 }
 function askLog_() {
   var sh = tab_('AskLog', ['time', 'who', 'question', 'answer']), last = sh.getLastRow();
@@ -689,7 +729,8 @@ function pubMatch_(m, pl) {
   var mp = m.motm && pl[m.motm] ? firstName_(pl[m.motm], pl) : '';
   var kit = (m.kit === 'A' || m.kit === 'T' || m.kit === 'H') ? m.kit : (m.ha === 'A' ? 'A' : 'H');
   var kitColours = clean_(m.kitColours, 80);
-  return { id: m.id, date: m.date || '', ko: m.ko || '', ha: m.ha || 'H', opp: m.opp || '', comp: m.comp || 'League', venue: m.addr || m.venue || '', done: m.status === 'done', pp: m.pp ? 1 : 0, ppnote: m.ppnote || '', kit: kit, kitColours: kitColours, vi: m.vi ? { pc: String(m.vi.pc||'').slice(0,12), pk: String(m.vi.pk||'').slice(0,200), tp: String(m.vi.tp||'').slice(0,240) } : null, f: f, a: a, motm: mp };
+  var surf = (m.surface === '3G' || m.surface === 'grass' || m.surface === 'astro') ? m.surface : '';
+  return { id: m.id, date: m.date || '', ko: m.ko || '', ha: m.ha || 'H', opp: m.opp || '', comp: m.comp || 'League', venue: m.addr || m.venue || '', done: m.status === 'done', pp: m.pp ? 1 : 0, ppnote: m.ppnote || '', kit: kit, kitColours: kitColours, surface: surf, bring: clean_(m.bring, 120), vi: m.vi ? { pc: String(m.vi.pc||'').slice(0,12), pk: String(m.vi.pk||'').slice(0,200), tp: String(m.vi.tp||'').slice(0,240) } : null, f: f, a: a, motm: mp };
 }
 
 /* events */
