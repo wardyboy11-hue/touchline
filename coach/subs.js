@@ -27,14 +27,19 @@
  function numName(c,id){var p=c.P(id);return p?((p.num?'#'+p.num+' ':'')+c.short(p)):'?';}
  /* c = {half,t,period,status,onPitch:[{pid,slot,pos}],bench:[pid],mins(pid),fit(p,pos),P(id),short(p),q,score:[for,against],squad:n} */
  function plan(c){
-  var total=c.half*2*60,remain=Math.max(0,total-c.t),fair=Math.round(total*11/Math.max(11,c.squad||11)),floor=c.half*60;
+  var total=c.half*2*60,remain=Math.max(0,total-c.t),floor=c.half*60;
+  /* Keeper minutes sit on their own. Outfield players share the other 10 places. */
+  var people=c.onPitch.map(function(s){return s.pid;}).concat(c.bench);
+  function gkId(id){var p=c.P(id);if(!p)return false;var a=c.pos?c.pos(p):(p.pos||[]);if(typeof a==='string')a=a.split(/[,\s]+/);return a.indexOf('GK')>-1;}
+  var gkn=people.filter(gkId).length,outN=Math.max(1,people.length-gkn);
+  var fair=gkn?Math.round(total*10/outN):Math.round(total*11/Math.max(11,c.squad||people.length||11));
   var q=c.q||{},opp=oppOn(q),calm=opp.indexOf('us')>-1;
   var form=function(pid){return formOf(q,pid);};
   /* Level: nominated position (3, or 2 for the same job under another name) plus the coach's season rating against 6, plus today's quick check. */
   var rate=function(pid){var r=c.rating?c.rating(pid):0;return r?Math.max(-1.5,Math.min(1.5,(r-6)/2)):0;};
   var pfit=function(p,pos){var f=c.fit(p,pos);return f>=3?3:f;};
   var level=function(pid,pos,live){var p=c.P(pid);if(!p)return 0;var f=live?form(pid):'';return pfit(p,pos)+rate(pid)+(f?FORM[f].adj:0);};
-  var need=function(pid){return fair-c.mins(pid);};
+  var need=function(pid){return (gkId(pid)?total:fair)-c.mins(pid);};
   var bench=c.bench.filter(function(id){return c.P(id)&&form(id)!=='knock';});
   var benchNeed=bench.slice().sort(function(a,b){return need(b)-need(a);});
   var hot={};opp.forEach(function(k){var o=OPP[k];c.onPitch.forEach(function(s){if((o.lines&&o.lines.indexOf(LINE[s.pos])>-1)||(o.slots&&o.slots.test(s.slot)))hot[s.slot]=(hot[s.slot]||0)+1;});});

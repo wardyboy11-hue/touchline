@@ -24,7 +24,7 @@ async function famPage(b,role,page,dv,day,hash,keep){const ctx=await b.newContex
  for(const page of ['family.html','parents.html']){
   // parent, phone
   let {ctx,p,errs}=await famPage(b,'parent',page,phone);
-  T(page+' parent nav is Home, Calendar, Videos, Ask, Me',(await p.$$eval('nav.tabs button',x=>x.map(b=>b.getAttribute('aria-label')).join())) ==='Home,Calendar,Videos,Ask,Me');
+  T(page+' parent nav is This week, Calendar, Videos, Ask, Me',(await p.$$eval('nav.tabs button',x=>x.map(b=>b.getAttribute('aria-label')).join())) ==='This week,Calendar,Videos,Ask,Me');
   T(page+' parent Home starts with hello and the Yes or No card',await p.evaluate(()=>{const h=document.getElementById('tlh-hello'),a=document.getElementById('att-top');return !!h&&!!a&&a.getBoundingClientRect().top<innerHeight*0.6;}));
   T(page+' parent Home shows Wednesday 20:00 training',/Wednesday 18 November, 20:00/.test(await p.textContent('#att-top')));
   T(page+' Home has no old shortcut row or jump chips',await p.evaluate(()=>!document.querySelector('#root .tl-jump')&&!/Shortcuts: Playing/.test(document.body.innerText)));
@@ -54,7 +54,7 @@ async function famPage(b,role,page,dv,day,hash,keep){const ctx=await b.newContex
   ({ctx,p,errs}=await famPage(b,'player',page,phone,WED,'#running'));T(page+' link #running opens Running',!!(await p.$('#tl-runview')));await ctx.close();
   // player, phone
   ({ctx,p,errs}=await famPage(b,'player',page,phone));
-  T(page+' player nav is Home, Calendar, Videos, Train, Me',(await p.$$eval('nav.tabs button',x=>x.map(b=>b.getAttribute('aria-label')).join()))==='Home,Calendar,Videos,Train,Me');
+  T(page+' player nav is This week, Calendar, Videos, Train, Me',(await p.$$eval('nav.tabs button',x=>x.map(b=>b.getAttribute('aria-label')).join()))==='This week,Calendar,Videos,Train,Me');
   T(page+' player hero is Saturday\'s game',/Saturday/.test(await p.textContent('#tl-next'))&&/Westhoughton/.test(await p.textContent('#tl-next')));
   T(page+' player tiles: Run, Stretch, My goals, Ask',await p.evaluate(()=>[...document.querySelectorAll('.tlh-tile')].map(x=>x.textContent.trim()).join('|').replace(/[^A-Za-z| ]/g,'').trim()==='Run|Stretch|My goals|Ask'));
   await p.click('#tl-next .btn');await w(500);

@@ -2,6 +2,14 @@
  * Touchline backend. Private store for Wigan Junior Latics U15 Blues coaches.
  * Setup: set COACH_CODE under Project Settings, Script properties, then run setup() once.
  * Deploy as a web app: Execute as me, Who has access: Anyone.
+ *
+ * r122 is NOT deployed. Tim pastes this file over the existing script, then
+ * Deploy, Manage deployments, edit the EXISTING deployment, New version.
+ * Do not create a new deployment.
+ * r122 adds kit, kit colours, pitch and what to bring on the family fixture.
+ * A reason, a lift flag or a note on an answer alerts both coaches.
+ * f.weeknote stores a family message both coaches can read. The player and that
+ * player's parent see only their own notes. It is never a private chat with one coach.
  */
 var SHEET = 'Docs';
 var HEAD = ['kind', 'id', 'updatedAt', 'syncedAt', 'json'];
@@ -71,6 +79,7 @@ function doPost(e) {
     if (b.action === 'conc.void') return out_({ ok: true, data: concVoid_(b) });
     if (b.action === 'consent.list') return out_({ ok: true, data: consentList_() });
     if (b.action === 'alert.send') return out_({ ok: true, data: notify_(clean_(b.title, 100) || 'Latics alert', clean_(b.msg, 500), clean_(b.level, 8)) });
+    if (b.action === 'week.list') return out_({ ok: true, data: { rows: weekNotesAll_() } });
     throw new Error('Unknown action');
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -278,24 +287,16 @@ function fam_(b) {
     var posts = (settings_().posts || []).filter(function (p) { return p.status === 'published' && p.date >= yest; })
       .sort(function (a, b2) { return String(a.date).localeCompare(String(b2.date)); }).slice(0, 6)
       .map(function (p) { return { id: p.id, type: p.type, date: p.date, time: p.time || '', place: p.place || '', title: p.title || '', why: p.why || '', bring: p.bring || '' }; });
-    var mine = {};
-    answers_().forEach(function (r) { if (r.playerId === pid) mine[r.postId] = r.answer; });
+    var mine = {}, rsn = {}, lift = {};
+    answers_().forEach(function (r) { if (r.playerId === pid) { mine[r.postId] = r.answer; if (r.reason) rsn[r.postId] = r.reason; if (r.lift) lift[r.postId] = r.lift; } });
     var bday = false, age = 0;
     if (me.dob && String(me.dob).slice(5) === today.slice(5)) { bday = true; age = Number(today.slice(0, 4)) - Number(String(me.dob).slice(0, 4)); }
     var fm = settings_().fam || {};
-    return { first: first, role: role, cap: String(me.cap || ''), honours: String(me.honours || ''), fan: role === 'parent' ? (me.fan || '') : '', photo: photo_(pid), bday: bday, age: age, obj: me.objOn ? String(me.obj || '') : '', tips: String(fm.tips || ''), working: String(fm.working || ''), posts: posts, mine: mine, today: today, vote: voteState_(pid, pl, role), res: resTitles_(pid), x: famExtra_(pid, role, pl), head: headWeek_() };
+    return { first: first, role: role, cap: String(me.cap || ''), honours: String(me.honours || ''), fan: role === 'parent' ? (me.fan || '') : '', photo: photo_(pid), bday: bday, age: age, obj: me.objOn ? String(me.obj || '') : '', tips: String(fm.tips || ''), working: String(fm.working || ''), posts: posts, mine: mine, rsn: rsn, lift: lift, notes: weekNotesFor_(pid), today: today, vote: voteState_(pid, pl, role), res: resTitles_(pid), x: famExtra_(pid, role, pl), head: headWeek_() };
   }
-  if (b.action === 'f.answer') {
-    var a = String(b.answer || '').toUpperCase();
-    if (!/^[YNM]$/.test(a) || !b.postId) throw new Error('Bad answer.');
-    var ok = (settings_().posts || []).some(function (p) { return p.id === b.postId && p.status === 'published'; });
-    if (!ok) throw new Error('That post is not open.');
-    var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt']), last = sh.getLastRow();
-    var rows = last > 1 ? sh.getRange(2, 1, last - 1, 2).getValues() : [], row = 0;
-    for (var i = 0; i < rows.length; i++) { if (rows[i][0] === b.postId && rows[i][1] === pid) { row = i + 2; break; } }
-    if (row) sh.getRange(row, 3, 1, 2).setValues([[a, Date.now()]]); else sh.appendRow([b.postId, pid, a, Date.now()]);
-    return { ok: true };
-  }
+  if (b.action === 'f.answer') return famAnswer_(pid, role, me, pl, b);
+  if (b.action === 'f.weeknote') return weekNoteAdd_(pid, role, me, b);
+  if (b.action === 'f.weeknotes') return { rows: weekNotesFor_(pid) };
   if (b.action === 'f.res') {
     var rt = String(b.title || '');
     if (resTitles_(pid).indexOf(rt) < 0) throw new Error('Not found.');
@@ -498,8 +499,58 @@ function photoSet_(b) {
   return { ok: true };
 }
 function answers_() {
-  var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt']), last = sh.getLastRow();
-  return last > 1 ? sh.getRange(2, 1, last - 1, 4).getValues().map(function (r) { return { postId: r[0], playerId: r[1], answer: r[2], at: r[3] }; }) : [];
+  var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt', 'reason', 'lift', 'note']);
+  if (sh.getMaxColumns() < 7) sh.insertColumnsAfter(Math.max(1, sh.getMaxColumns()), 7 - sh.getMaxColumns());
+  var heads = ['postId', 'playerId', 'answer', 'updatedAt', 'reason', 'lift', 'note'];
+  for (var c = 0; c < 7; c++) { if (String(sh.getRange(1, c + 1).getValue()) !== heads[c]) sh.getRange(1, c + 1).setValue(heads[c]).setFontWeight('bold'); }
+  var last = sh.getLastRow();
+  return last > 1 ? sh.getRange(2, 1, last - 1, 7).getValues().map(function (r) { return { postId: r[0], playerId: r[1], answer: r[2], at: r[3], reason: String(r[4] || ''), lift: String(r[5] || ''), note: String(r[6] || '') }; }) : [];
+}
+/* Yes, No or Maybe, plus an optional reason, lift flag or note. A reason or a note alerts both coaches. */
+function famAnswer_(pid, role, me, pl, b) {
+  var a = String(b.answer || '').toUpperCase();
+  if (!/^[YNM]$/.test(a) || !b.postId) throw new Error('Bad answer.');
+  var ok = (settings_().posts || []).some(function (p) { return p.id === b.postId && p.status === 'published'; });
+  if (!ok) throw new Error('That post is not open.');
+  var why = a === 'N' ? clean_(b.reason, 200) : '';
+  var lift = String(b.lift || '').toUpperCase() === 'Y' ? 'Y' : (String(b.lift || '').toUpperCase() === 'N' ? 'N' : '');
+  var note = clean_(b.note, 200);
+  var sh = tab_('Answers', ['postId', 'playerId', 'answer', 'updatedAt', 'reason', 'lift', 'note']), last = sh.getLastRow();
+  answers_();
+  var rows = last > 1 ? sh.getRange(2, 1, last - 1, 2).getValues() : [], row = 0;
+  for (var i = 0; i < rows.length; i++) { if (rows[i][0] === b.postId && rows[i][1] === pid) { row = i + 2; break; } }
+  var rec = [b.postId, pid, a, String(Date.now()), why, lift, note];
+  if (row) sh.getRange(row, 1, 1, 7).setNumberFormat('@').setValues([rec]);
+  else sh.getRange(sh.getLastRow() + 1, 1, 1, 7).setNumberFormat('@').setValues([rec]);
+  if (why || note) {
+    try { notify_('Attendance note', firstName_(me, pl) + (role === 'player' ? ' (player)' : ' (parent)') + ': ' + (why || note), 'normal'); } catch (e) {}
+  }
+  return { ok: true };
+}
+/* Messages for both coaches. Stored by player id so the parent and the player see their own thread only. */
+function weekTab_() { return tab_('WeekNotes', ['id', 'pid', 'role', 'kind', 'ref', 'text', 'at', 'who']); }
+function weekNotesAll_() {
+  var sh = weekTab_(), last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, 8).getValues().map(function (r) {
+    return { id: String(r[0]), pid: String(r[1]), role: String(r[2]), kind: String(r[3]), ref: String(r[4]), text: String(r[5]), at: Number(r[6]) || 0, who: String(r[7] || '') };
+  }).sort(function (a, b) { return b.at - a.at; }).slice(0, 80);
+}
+function weekNotesFor_(pid) {
+  return weekNotesAll_().filter(function (r) { return r.pid === pid; }).map(function (r) { return { id: r.id, kind: r.kind, text: r.text, at: r.at }; });
+}
+function weekNoteAdd_(pid, role, me, b) {
+  var text = clean_(b.text, 200);
+  if (text.length < 2) throw new Error('Write a few words first.');
+  var ck = CacheService.getScriptCache(), wkKey = 'wk:' + pid, wn = Number(ck.get(wkKey) || 0);
+  if (wn >= 12) throw new Error('That is plenty for now. Try again later.');
+  ck.put(wkKey, String(wn + 1), 3600);
+  var kind = clean_(b.kind, 12) || 'message';
+  var who = (role === 'player' ? 'Player shirt ' + String(me.num || '?') : 'Parent of ' + firstName_(me, players_()));
+  var id = Utilities.getUuid().slice(0, 8);
+  weekTab_().appendRow([id, pid, role, kind, clean_(b.ref, 40), text, String(Date.now()), who]);
+  try { notify_('Message for both coaches', who + ': ' + text, 'normal'); } catch (e) {}
+  return { ok: true, id: id };
 }
 function askLog_() {
   var sh = tab_('AskLog', ['time', 'who', 'question', 'answer']), last = sh.getLastRow();
@@ -557,7 +608,8 @@ function pubMatch_(m, pl) {
   var f = 0, a = 0;
   (m.events || []).forEach(function (e) { if (e.type === 'goal') f++; else if (e.type === 'ga') a++; });
   var mp = m.motm && pl[m.motm] ? firstName_(pl[m.motm], pl) : '';
-  return { id: m.id, date: m.date || '', ko: m.ko || '', ha: m.ha || 'H', opp: m.opp || '', comp: m.comp || 'League', venue: m.addr || m.venue || '', done: m.status === 'done', pp: m.pp ? 1 : 0, ppnote: m.ppnote || '', vi: m.vi ? { pc: String(m.vi.pc||'').slice(0,12), pk: String(m.vi.pk||'').slice(0,200), tp: String(m.vi.tp||'').slice(0,240) } : null, f: f, a: a, motm: mp };
+  var surf = (m.surface === '3G' || m.surface === 'grass' || m.surface === 'astro') ? m.surface : '';
+  return { id: m.id, date: m.date || '', ko: m.ko || '', ha: m.ha || 'H', opp: m.opp || '', comp: m.comp || 'League', venue: m.addr || m.venue || '', kit: (m.kit === 'A' || m.kit === 'T' || m.kit === 'H') ? m.kit : '', kitColours: clean_(m.kitColours, 80), surface: surf, bring: clean_(m.bring, 120), done: m.status === 'done', pp: m.pp ? 1 : 0, ppnote: m.ppnote || '', vi: m.vi ? { pc: String(m.vi.pc||'').slice(0,12), pk: String(m.vi.pk||'').slice(0,200), tp: String(m.vi.tp||'').slice(0,240) } : null, f: f, a: a, motm: mp };
 }
 
 /* events */

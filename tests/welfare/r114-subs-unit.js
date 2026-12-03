@@ -31,7 +31,7 @@ ok("30': more than one option to choose from",r30.opts.length>=2,r30.opts.map(x=
 ok("30': the player with a knock comes off in every option",r30.opts.every(op=>op.ch.some(x=>x.off==='b')));
 ok("30': reasons use the quick check (tired, press high, left side)",/tired/.test(JSON.stringify(r30.opts))&&/press high/.test(JSON.stringify(r30.opts))&&/left/.test(JSON.stringify(r30.opts)));
 ok("scores read 1-0, never 1 to 0",/1-0/.test(JSON.stringify(r30.opts))&&!/1 to 0/.test(JSON.stringify(all)));
-ok("fair share for 15 players is about 51 minutes, floor is 35",r30.fair===51&&r30.floor===35);
+ok("keeper is separate: 14 outfield players share 10 places, about 50 minutes, floor is 35",r30.fair===50&&r30.floor===35);
 // level: a much weaker player does not replace a stronger one in the same position unless he is tired or struggling
 const rate=id=>({h:8,i:8,g:8,m:4}[id]||0);
 let r=T.plan(ctx(15,{},null,rate));

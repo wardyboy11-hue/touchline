@@ -71,19 +71,18 @@
   var att=call('attTopCard'),ask=att.indexOf('Needs your answer')>-1,first=!md||ask;
   h+=call('tourCard');
   if(first)h+=att;
-  if(md)h+=call('todayCard')+call('mdpCard');
+  if(md)h+=call('todayCard')+call('mdpCard')+call('wkGameDay');
   if(!first)h+=att;
+  h+=call('wkAlerts');
   h+=call('tonightCard');
-  if(pl){if(!md)h+=playerHero();}
+  if(pl){if(!md)h+=playerHero();h+=call('wkPlayerBits');}
   else if(!att&&!md){h+=has('homeMatchStrip')?call('homeMatchStrip'):'';}
   if(!pl&&!md&&att)h+=nextRow();
   var rs='';try{rs=has('rsCard')?G.rsCard('home')||'':'';}catch(e){}
-  var todo=rs+call('selfPrompt')+call('motmHomeCard')+call('pmCard')+call('evAttHomeCards')+call('notifCard')+call('hcCard')+call('headCard')+call('landVotes');
-  if(todo)h+='<h2 class="tlh-h" id="tlh-todo">Things to do</h2>'+todo;
-  h+=feed()+tiles();
-  var more=sec('week','This week',call('homeThisWeek'))+(pl?'':sec('train','Training this week',call('homeTraining')))+sec('news','News and check these out',call('homeNewsShelf'))+sec('players',pl?'Your stuff':'Players',call('homePlayers'));
-  h+='<div class="tlh-more" id="tlh-more"><h2>More for you</h2>'+more+'</div>';
-  if(!md)h+=call('todayCard');
+  var motmSkip=false;try{motmSkip=has('wkMotmHere')&&G.wkMotmHere();}catch(e){}
+  var todo=rs+call('selfPrompt')+(motmSkip?'':call('motmHomeCard'))+call('pmCard')+call('evAttHomeCards')+call('hcCard')+call('headCard')+call('landVotes');
+  var more=(todo?sec('todo','Things to do',todo):'')+sec('week','This week',call('homeThisWeek'))+(pl?'':sec('train','Training this week',call('homeTraining')))+sec('news','News and check these out',call('homeNewsShelf'))+sec('players',pl?'Your stuff':'Players',call('homePlayers'));
+  h+='<div class="tlh-more" id="tlh-more"><h2>More for you</h2>'+feed()+tiles()+more+'</div>';
   return h+(G.SPONX||'');};
  /* Train tab (players' nav, and Training for parents): this week's session, role card, stretching, fitness, running. */
  G.tlTrainBody=function(){var pl=role()==='player',back=encodeURIComponent(location.pathname.split('/').pop());
@@ -147,6 +146,6 @@ G.pmSend=function(mid){var items=[];if(G.PM.game)items.push({mid:mid,kind:'game'
 /* Send anything waiting on this phone. Runs once a page load, after Home has data. */
 G.pmFlush=function(){if(G.pmFlush.ran)return;G.pmFlush.ran=1;var q=pmQ();if(!q.length||!has('call'))return;var keep=[],n=0;q.forEach(function(it){pmPost(it).then(function(){n++;}).catch(function(){keep.push(it);}).then(function(){if(n+keep.length===q.length)pmQSet(keep);});});};
 /* Nav: parents Home, Calendar, Videos, Ask, Me. Players Home, Calendar, Videos, Train, Me. */
- G.tlNavTabs=function(){return role()==='player'?[['home','Home','home'],['games','Calendar','cal'],['media','Videos','img'],['train','Train','run'],['me','Me','user']]:[['home','Home','home'],['games','Calendar','cal'],['media','Videos','img'],['voice','Ask','chat'],['me','Me','user']];};
+  G.tlNavTabs=function(){return role()==='player'?[['home','This week','home'],['games','Calendar','cal'],['media','Videos','img'],['train','Train','run'],['me','Me','user']]:[['home','This week','home'],['games','Calendar','cal'],['media','Videos','img'],['voice','Ask','chat'],['me','Me','user']];};
  G.tlNavOn=function(t,cur){if(t==='games')return cur==='games'||cur==='events';if(t==='media')return cur==='media'||cur==='lib';if(t==='home')return cur==='home'||cur==='today';if(t==='voice')return cur==='voice'||cur==='pq';return cur===t;};
 })(window);
